@@ -70,19 +70,19 @@ includes TypeScript types.
 
 On December 23, 2026, with real accounts and Horizon as the reference:
 
-| Directory | Accounts | Complete | Balances found | Different values | Falsely complete |
-|---|---|---|---|---|---|
-| Mainnet, less than an hour old | 85 | **83** | 5,848 of 5,861 | 0 | **0** |
-| Mainnet, 24 hours old | 96 | **95** | 6,720 of 6,726 | 0 | **0** |
-| Testnet, minutes old | 44 | **43** | 165 of 167 | 0 | **0** |
+| Directory                      | Accounts | Complete | Balances found | Different values | Falsely complete |
+| ------------------------------ | -------- | -------- | -------------- | ---------------- | ---------------- |
+| Mainnet, less than an hour old | 85       | **83**   | 5,848 of 5,861 | 0                | **0**            |
+| Mainnet, 24 hours old          | 96       | **95**   | 6,720 of 6,726 | 0                | **0**            |
+| Testnet, minutes old           | 44       | **43**   | 165 of 167     | 0                | **0**            |
 
 The same 85 accounts of the first row, asking only for the 199 most held assets: **30** could be proven
 complete, 51 lost at least one balance, and 47 lost one that was not empty.
 
-| Full directory | Accounts | Entries | Size | Build time, 8 cores |
-|---|---|---|---|---|
-| Mainnet, ledger 66,149,695 | 5,845,397 | 34,661,867 | 104.7 MB | 216 s, with a 5 GB download |
-| Testnet, ledger 6,403,263 | 1,538,547 | 2,636,453 | 37.7 MB | 61 s, with a 1.3 GB download |
+| Full directory             | Accounts  | Entries    | Size     | Build time, 8 cores          |
+| -------------------------- | --------- | ---------- | -------- | ---------------------------- |
+| Mainnet, ledger 66,149,695 | 5,845,397 | 34,661,867 | 104.7 MB | 216 s, with a 5 GB download  |
+| Testnet, ledger 6,403,263  | 1,538,547 | 2,636,453  | 37.7 MB  | 61 s, with a 1.3 GB download |
 
 `Complete` means proven by the counter. The rest are reported as incomplete, never as complete by
 mistake. Samples are half accounts with a payment just now and half accounts from random moments of
