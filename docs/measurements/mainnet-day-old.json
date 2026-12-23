@@ -1,0 +1,18 @@
+{
+  "network": "mainnet",
+  "checkedAt": "2026-12-23T16:09:16.824Z",
+  "directoryLedger": 66132671,
+  "directoryAgeInLedgers": 17494,
+  "accounts": 96,
+  "closedAccounts": 5,
+  "complete": 95,
+  "completeWithoutCatchUp": 91,
+  "balancesInHorizon": 6726,
+  "balancesFound": 6720,
+  "equalValues": 6717,
+  "changedMeanwhile": 3,
+  "differentValues": 0,
+  "falselyComplete": 0,
+  "unread": {},
+  "notChecked": 19
+}

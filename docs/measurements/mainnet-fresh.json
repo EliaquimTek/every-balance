@@ -1,17 +1,23 @@
 {
   "network": "mainnet",
-  "checkedAt": "2026-12-23T15:44:27.849Z",
+  "checkedAt": "2026-12-23T16:16:08.049Z",
   "directoryLedger": 66149695,
-  "directoryAgeInLedgers": 175,
-  "accounts": 95,
-  "closedAccounts": 5,
-  "complete": 92,
-  "completeWithoutCatchUp": 91,
-  "balancesInHorizon": 8107,
-  "balancesFound": 8107,
-  "equalValues": 8107,
+  "directoryAgeInLedgers": 553,
+  "accounts": 85,
+  "closedAccounts": 11,
+  "complete": 83,
+  "completeWithoutCatchUp": 82,
+  "fixedList": {
+    "complete": 30,
+    "accountsLosingBalances": 51,
+    "accountsLosingMoney": 47
+  },
+  "balancesInHorizon": 5861,
+  "balancesFound": 5848,
+  "equalValues": 5848,
   "changedMeanwhile": 0,
   "differentValues": 0,
   "falselyComplete": 0,
-  "unread": {}
+  "unread": {},
+  "notChecked": 4
 }
