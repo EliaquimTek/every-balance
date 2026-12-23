@@ -25,6 +25,7 @@
     "format": "biome check --write .",
     "lint": "biome check .",
     "prepare": "npm run build",
+    "serve": "npm run build:site && node scripts/serve.ts",
     "test": "node --test \"test/unit/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "verify": "node scripts/verify-directory.ts"
@@ -39,6 +40,7 @@
   ],
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
+    "@fontsource-variable/schibsted-grotesk": "5.3.1",
     "@stellar/stellar-sdk": "17.5.0",
     "@types/node": "24.19.5",
     "esbuild": "0.28.2",

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Every Balance: all the balances of a Stellar account, with proof</title>
+    <meta
+      name="description"
+      content="Paste a Stellar account to see every balance it holds, without Horizon, and the proof that none is missing."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="main.css" />
+    <script type="module" src="main.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <a class="name" href="./"><img src="icon.svg" alt="" width="22" height="22" />Every Balance</a>
+      <nav>
+        <a href="#how">How it works</a>
+        <a href="#use">Use it</a>
+        <a href="https://github.com/EliaquimTek/every-balance">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="intro">
+        <h1>Every balance of a Stellar account, and proof that none is missing</h1>
+        <p>
+          Horizon is nearing its end of life. Its replacement, Stellar RPC, only answers about
+          assets you already know, so a wallet can stop showing money without any error.
+        </p>
+      </section>
+
+      <form id="form" class="ask" novalidate>
+        <fieldset class="networks">
+          <legend class="hidden">Network</legend>
+          <label><input type="radio" name="network" value="mainnet" checked />Mainnet</label>
+          <label><input type="radio" name="network" value="testnet" />Testnet</label>
+        </fieldset>
+        <label class="hidden" for="account">Account</label>
+        <input
+          id="account"
+          name="account"
+          type="text"
+          placeholder="Account ID, starts with G"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+          aria-describedby="problem"
+        />
+        <button class="primary" type="submit">Check account</button>
+        <button class="plain" type="button" id="random">Pick one that is active right now</button>
+        <p id="problem" class="problem" role="alert"></p>
+      </form>
+
+      <section id="result" class="result" aria-live="polite" hidden></section>
+
+      <section id="how" class="text">
+        <h2>How it works</h2>
+        <ol class="steps">
+          <li>
+            <h3>Suggest</h3>
+            <p>
+              A static directory says which assets an account may hold. It is built from the
+              history archives that the network publishes, and it needs no server.
+            </p>
+          </li>
+          <li>
+            <h3>Read</h3>
+            <p>
+              Your app asks any Stellar RPC server for those entries. Every value on this page
+              comes from the live ledger, never from the directory.
+            </p>
+          </li>
+          <li>
+            <h3>Count</h3>
+            <p>
+              Each account stores how many entries it owns. When the entries found add up to that
+              number, nothing is missing. If the directory hides something, the sum falls short.
+            </p>
+          </li>
+        </ol>
+        <p id="freshness" class="note"></p>
+      </section>
+
+      <section id="use" class="text">
+        <h2>Use it in your app</h2>
+        <pre><code>npm install github:EliaquimTek/every-balance</code></pre>
+        <pre><code>import { createRpc, getAllBalances, staticDirectory } from 'every-balance';
+
+const account = await getAllBalances('G...', {
+  rpc: createRpc('https://mainnet.sorobanrpc.com'),
+  directory: staticDirectory('<span id="directory-url">https://eliaquimtek.github.io/every-balance/mainnet</span>'),
+});
+
+account.complete; // true: the ledger's own counter agrees
+account.missing;  // 0
+account.balances; // [{ asset: 'USDC:GA5Z...', amount: '12.5000000', ... }]</code></pre>
+        <p>The function has no dependencies and runs in browsers and Node.js.</p>
+      </section>
+
+      <section class="text">
+        <h2>What it cannot prove</h2>
+        <ul>
+          <li>Tokens that exist only in a contract. The ledger does not count them per account.</li>
+          <li>Contract accounts, which start with C. They have no counter.</li>
+          <li>
+            That the RPC server tells the truth. The directory needs no trust, but RPC still does.
+          </li>
+          <li>
+            Which entry is missing. If something is newer than the directory and no payment names
+            it, the answer is “incomplete”, not a guess.
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      <p>Open source, MIT license. Not affiliated with the Stellar Development Foundation.</p>
+    </footer>
+  </body>
+</html>
