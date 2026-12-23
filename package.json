@@ -21,6 +21,7 @@
     "build": "tsc -p tsconfig.build.json",
     "build:site": "node scripts/build-site.ts",
     "check": "npm run lint && npm run typecheck && npm test",
+    "demo": "node scripts/demo-testnet.ts",
     "directory": "node --max-old-space-size=6144 builder/cli.ts",
     "format": "biome check --write .",
     "lint": "biome check .",
