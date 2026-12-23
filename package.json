@@ -1,0 +1,47 @@
+{
+  "name": "every-balance",
+  "version": "0.1.0",
+  "description": "List every classic balance a Stellar account holds without Horizon, and prove that none is missing.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:site": "node scripts/build-site.ts",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "directory": "node --max-old-space-size=6144 builder/cli.ts",
+    "format": "biome check --write .",
+    "lint": "biome check .",
+    "prepare": "npm run build",
+    "test": "node --test \"test/unit/*.test.ts\"",
+    "test:live": "node --test --test-timeout=120000 \"test/live/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "stellar",
+    "horizon",
+    "stellar-rpc",
+    "trustlines",
+    "balances",
+    "wallet"
+  ],
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@stellar/stellar-sdk": "17.5.0",
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}
