@@ -43,7 +43,7 @@ function headline(account: AccountBalances, lied: boolean): [title: string, text
     ];
   const cause = lied
     ? 'The directory hid one, and the count gave it away.'
-    : 'Do not show this list as final: something newer than the directory has no name yet.';
+    : 'What is left may be an open offer, which is not a balance, or an asset newer than the directory. Do not show this list as final.';
   return [
     `${count(account.missing, 'entry', 'entries')} missing`,
     `The ledger counts ${expected} and only ${found} were found. ${cause}`,
@@ -175,7 +175,7 @@ async function check(accountId: string, name: NetworkName): Promise<void> {
   const { rpc, directory } = SERVERS[name];
   try {
     const [account, fixed] = await Promise.all([
-      getAllBalances(accountId, { rpc, directory }),
+      getAllBalances(accountId, { rpc, directory, catchUp: false }),
       popularAssets(name, SERVERS[name]).then((knownAssets) =>
         getAllBalances(accountId, { rpc, knownAssets }),
       ),
@@ -191,6 +191,12 @@ async function check(accountId: string, name: NetworkName): Promise<void> {
     }
     const fixedList = new Set(fixed.exists ? fixed.balances.map(idOf) : []);
     show({ account, fixedList }, name);
+    if (account.complete) return;
+    // Show what is known at once, then spend the time that newer entries take to be found.
+    const searching = h('p', { class: 'note' }, 'Looking for newer entries in recent activity…');
+    result.querySelector('.sum')?.after(searching);
+    const updated = await getAllBalances(accountId, { rpc, directory });
+    if (run === currentRun && updated.exists) show({ account: updated, fixedList }, name);
   } catch (error) {
     if (run !== currentRun) return;
     result.hidden = true;
@@ -228,11 +234,11 @@ async function showFreshness(): Promise<void> {
         dateStyle: 'medium',
         timeStyle: 'short',
       });
-      const size = Math.round(bytes / 1e6);
-      return `${name}: ${accounts.toLocaleString('en-US')} accounts in ${size} MB, ledger ${ledger.toLocaleString('en-US')}, built ${when}.`;
+      const label = name === 'mainnet' ? 'Mainnet' : 'Testnet';
+      return `${label}: ${count(accounts, 'account')} in ${Math.round(bytes / 1e6)} MB, from ledger ${ledger.toLocaleString('en-US')}, built ${when}.`;
     }),
   );
-  byId('freshness').textContent = `Directories online now. ${lines.join(' ')}`;
+  byId('freshness').textContent = `Directories in use. ${lines.join(' ')}`;
 }
 
 /** `#mainnet/G...` opens a result directly. */

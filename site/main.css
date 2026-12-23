@@ -345,7 +345,7 @@ td {
 td {
   padding-left: 1rem;
   text-align: right;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 th {
@@ -356,6 +356,7 @@ th small {
   display: block;
   color: var(--soft);
   font: 400 0.8125rem / 1.5 var(--mono);
+  overflow-wrap: anywhere;
 }
 
 .empty td {

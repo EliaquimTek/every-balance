@@ -24,7 +24,7 @@ export function tally({ entries }: AccountBalances): HTMLElement {
     ...Array.from({ length: poolShares }, () => 'double'),
     ...Array.from({ length: Math.max(0, expected - found) }, () => 'missing'),
   ];
-  const step = Math.min(18, 450 / cells.length);
+  const step = Math.min(18, 450 / Math.max(1, cells.length));
   const size = expected > 400 ? ' crowded' : expected > 90 ? ' many' : '';
   return h(
     'div',
@@ -37,18 +37,18 @@ export function tally({ entries }: AccountBalances): HTMLElement {
 export function sum({ entries }: AccountBalances): HTMLElement {
   const { signers, trustlines, poolShares, offers, data, found, expected } = entries;
   const parts = [
-    count(signers, 'extra signer'),
-    count(trustlines, 'asset'),
-    `2 × ${count(poolShares, 'pool share')}`,
-    count(offers, 'offer'),
-    count(data, 'data entry', 'data entries'),
-  ];
+    signers > 0 && count(signers, 'extra signer'),
+    trustlines > 0 && count(trustlines, 'asset'),
+    poolShares > 0 && `2 × ${count(poolShares, 'pool share')}`,
+    offers > 0 && count(offers, 'offer'),
+    data > 0 && count(data, 'data entry', 'data entries'),
+  ].filter(Boolean);
   return h(
     'p',
     { class: 'sum' },
-    `${parts.join(' + ')} = `,
+    parts.length > 0 && `${parts.join(' + ')} = `,
     h('b', {}, `${number.format(found)} found`),
-    '. The ledger counts ',
+    ', and the ledger counts ',
     h('b', {}, number.format(expected)),
     '.',
   );
