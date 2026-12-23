@@ -1,0 +1,98 @@
+# Rebuilds both directories once a day and publishes them, with the page, on GitHub Pages.
+# Once a day is enough: the client finds newer entries by itself, and every build downloads
+# files that the operator of the history archive pays for.
+name: Publish
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  directory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        network: [mainnet, testnet]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      # Buckets are named after their content and never change, so old ones are reused.
+      - uses: actions/cache@v6
+        with:
+          path: .cache/${{ matrix.network }}
+          key: buckets-${{ matrix.network }}-${{ github.run_id }}
+          restore-keys: buckets-${{ matrix.network }}-
+      - run: npm run directory -- --network ${{ matrix.network }} --cache .cache/${{ matrix.network }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: directory-${{ matrix.network }}
+          path: public/${{ matrix.network }}
+          retention-days: 3
+
+  deploy:
+    needs: directory
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build:site
+      - uses: actions/download-artifact@v8
+        with:
+          name: directory-mainnet
+          path: public/mainnet
+      - uses: actions/download-artifact@v8
+        with:
+          name: directory-testnet
+          path: public/testnet
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+  # Reads the published files like any app would, and compares the answers with Horizon.
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        network: [mainnet, testnet]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Compare real accounts with Horizon
+        run: |
+          npm run -s verify -- --network ${{ matrix.network }} --accounts 60 \
+            --directory https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/${{ matrix.network }} \
+            --out report.json
+      - name: Show the report
+        if: always()
+        run: |
+          { echo '```json'; cat report.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
