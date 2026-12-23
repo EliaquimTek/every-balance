@@ -36,7 +36,6 @@ const BUFFER_SIZE = 1 << 16;
 /** alive, type, 31 bytes of key (the first one is the partition), length of the ID */
 const HEADER = 1 + 1 + 31 + 1;
 const ASSET_NUMBER = 4;
-const DOWNLOAD_ATTEMPTS = 4;
 
 const splitFile = (workDir: string, bucket: number, partition: number) =>
   path.join(workDir, `split-${bucket}-${partition}.bin`);
@@ -112,7 +111,7 @@ async function splitOnce(task: SplitTask): Promise<SplitResult> {
   const names: string[] = [];
   const number = Buffer.alloc(ASSET_NUMBER);
   const writer = new PartitionWriter(workDir, bucket);
-  const source = await openBucket(task.archive, hash, task.cacheDir);
+  const source = await openBucket(task.archive, hash, task);
   try {
     const result = await readBucket(source.stream, hash, ({ type, alive, account, id }) => {
       if (type !== EntryType.trustline) return writer.write(alive, type, account, id);
@@ -139,13 +138,12 @@ async function splitOnce(task: SplitTask): Promise<SplitResult> {
 }
 
 export async function splitBucket(task: SplitTask): Promise<SplitResult> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await splitOnce(task);
-    } catch (error) {
-      if (attempt === DOWNLOAD_ATTEMPTS) throw error;
-      await new Promise((resolve) => setTimeout(resolve, task.retryDelay * 2 ** (attempt - 1)));
-    }
+  try {
+    return await splitOnce(task);
+  } catch (error) {
+    // A damaged file in the cache was discarded, so this time it is downloaded.
+    console.warn(`Reading bucket ${task.hash} again: ${error}`);
+    return splitOnce(task);
   }
 }
 

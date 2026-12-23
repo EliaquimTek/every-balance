@@ -4,7 +4,7 @@ import { mkdir, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
 import { finished } from 'node:stream/promises';
-import type { ReadableStream } from 'node:stream/web';
+import { download } from './download.ts';
 import type { Network } from './networks.ts';
 
 /** The state of the whole ledger, as a list of content-addressed files. */
@@ -62,8 +62,9 @@ export interface BucketSource {
 export async function openBucket(
   archive: string,
   hash: string,
-  cacheDir?: string,
+  options: { cacheDir?: string; retryDelay: number },
 ): Promise<BucketSource> {
+  const { cacheDir, retryDelay } = options;
   const cached = cacheDir && path.join(cacheDir, bucketFile(hash));
   const nothing = async () => {};
   if (cached && existsSync(cached)) {
@@ -72,20 +73,17 @@ export async function openBucket(
   }
 
   const url = `${archive}/bucket/${folders(hash)}/${bucketFile(hash)}`;
-  const response = await fetch(url);
-  if (!response.ok || !response.body)
-    throw new Error(`The archive answered HTTP ${response.status} for ${url}`);
-  const download = Readable.fromWeb(response.body as ReadableStream);
-  if (!cached) return { stream: download, keep: nothing, discard: nothing };
+  const source = Readable.from(download(url, { retryDelay }), { objectMode: false });
+  if (!cached) return { stream: source, keep: nothing, discard: nothing };
 
   await mkdir(cacheDir, { recursive: true });
   const partial = `${cached}.${process.pid}.part`;
   const file = createWriteStream(partial);
   const stream = new PassThrough();
-  download.on('error', (error) => stream.destroy(error));
+  source.on('error', (error) => stream.destroy(error));
   file.on('error', (error) => stream.destroy(error));
-  download.pipe(file);
-  download.pipe(stream);
+  source.pipe(file);
+  source.pipe(stream);
   return {
     stream,
     keep: async () => {
@@ -93,6 +91,7 @@ export async function openBucket(
       await rename(partial, cached);
     },
     discard: async () => {
+      source.destroy();
       file.destroy();
       await rm(partial, { force: true });
     },
