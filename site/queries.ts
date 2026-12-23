@@ -4,18 +4,10 @@ import type { AccountBalances, Directory } from '../src/index.ts';
 import { encodeAccountId } from '../src/strkey.ts';
 import { readAccount } from '../src/subentry.ts';
 import { XdrReader } from '../src/xdr.ts';
-import type { NetworkName, Servers } from './servers.ts';
+import type { Servers } from './servers.ts';
 
 /** How many assets fit in one RPC request, next to the account itself. */
 export const FIXED_LIST_SIZE = 199;
-
-/** The most held assets of the network, like a wallet with a fixed list would ship. */
-export async function popularAssets(network: NetworkName, servers: Servers): Promise<string[]> {
-  const { ledger } = await servers.directory.manifest();
-  const response = await fetch(new URL(`${network}/${ledger}/assets/0.json`, document.baseURI));
-  if (!response.ok) throw new Error('The list of popular assets is not available');
-  return ((await response.json()) as string[]).slice(0, FIXED_LIST_SIZE);
-}
 
 /** Any account that received a payment in the last few ledgers. */
 export async function activeAccount({ rpc }: Servers): Promise<string> {

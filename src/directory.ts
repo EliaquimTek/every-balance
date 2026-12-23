@@ -52,6 +52,12 @@ class HttpError extends Error {
   }
 }
 
+export interface StaticDirectory extends Directory {
+  manifest(): Promise<Manifest>;
+  /** The most held assets of the network, most popular first. At most 512. */
+  popularAssets(count: number): Promise<SubentryId[]>;
+}
+
 /**
  * Client for a directory published as static files.
  *
@@ -61,7 +67,7 @@ class HttpError extends Error {
 export function staticDirectory(
   baseUrl: string,
   options: StaticDirectoryOptions = {},
-): Directory & { manifest(): Promise<Manifest> } {
+): StaticDirectory {
   const base = baseUrl.replace(/\/+$/, '');
   const request = options.fetch ?? globalThis.fetch.bind(globalThis);
   const timeout = options.timeout ?? 20_000;
@@ -141,5 +147,10 @@ export function staticDirectory(
     }
   };
 
-  return Object.assign(directory, { manifest });
+  const popularAssets = async (count: number): Promise<SubentryId[]> => {
+    const { ledger } = await manifest();
+    return (await assetTable(`${ledger}/assets/0.json`)).slice(0, count);
+  };
+
+  return Object.assign(directory, { manifest, popularAssets });
 }

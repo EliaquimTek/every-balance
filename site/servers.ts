@@ -1,10 +1,10 @@
-import { createRpc, type Rpc, staticDirectory } from '../src/index.ts';
+import { createRpc, type Rpc, type StaticDirectory, staticDirectory } from '../src/index.ts';
 
 export type NetworkName = 'mainnet' | 'testnet';
 
 export interface Servers {
   rpc: Rpc;
-  directory: ReturnType<typeof staticDirectory>;
+  directory: StaticDirectory;
   horizon: string;
 }
 

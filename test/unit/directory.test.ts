@@ -94,6 +94,15 @@ describe('staticDirectory', () => {
     assert.deepEqual(requests, [`testnet/63/accounts/${shard}.bin`]);
   });
 
+  it('knows the most held assets of the network', async () => {
+    const files = new Map<string, Uint8Array | string>();
+    publish(files, 63);
+    files.set('testnet/63/assets/0.json', JSON.stringify(['A:1', 'B:2', 'C:3']));
+    const { fetch } = fakeHost(files);
+    const directory = staticDirectory('https://host.test/testnet', { fetch });
+    assert.deepEqual(await directory.popularAssets(2), ['A:1', 'B:2']);
+  });
+
   it('moves on when a new build replaces the files', async () => {
     const files = new Map<string, Uint8Array | string>();
     publish(files, 63);

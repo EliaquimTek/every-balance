@@ -26,6 +26,7 @@ const { values } = parseArgs({
     directory: { type: 'string' },
     accounts: { type: 'string', default: '60' },
     rpc: { type: 'string' },
+    seconds: { type: 'string', default: '100' },
     out: { type: 'string' },
   },
 });
@@ -67,7 +68,13 @@ async function sampleAccounts(count: number): Promise<string[]> {
     await collect(newest - 10 - back * 500, count / 4);
   for (let tries = 0; sample.size < count && tries < count; tries++)
     await collect(oldest + Math.random() * (newest - oldest), 3);
-  return [...sample].slice(0, count);
+  // Shuffled, so that running out of time does not leave out one kind of account.
+  const accounts = [...sample].slice(0, count);
+  for (let i = accounts.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [accounts[i], accounts[j]] = [accounts[j] as string, accounts[i] as string];
+  }
+  return accounts;
 }
 
 interface HorizonBalance {
@@ -120,6 +127,8 @@ const report = {
   closedAccounts: 0,
   complete: 0,
   completeWithoutCatchUp: 0,
+  /** The same accounts, asking only for the 199 most held assets, which fit in one request. */
+  fixedList: { complete: 0, accountsLosingBalances: 0, accountsLosingMoney: 0 },
   balancesInHorizon: 0,
   balancesFound: 0,
   equalValues: 0,
@@ -128,7 +137,22 @@ const report = {
   differentValues: 0,
   falselyComplete: 0,
   unread: {} as Record<string, number>,
+  /** Accounts left when the time ran out. Public servers limit how fast one can ask. */
+  notChecked: 0,
 };
+
+const FIXED_LIST_SIZE = 199;
+const fixedList = await directory.popularAssets(FIXED_LIST_SIZE);
+
+async function checkFixedList(accountId: string, all: AccountBalances): Promise<void> {
+  const result = await getAllBalances(accountId, { rpc, knownAssets: fixedList });
+  if (!result.exists) return;
+  const seen = ourBalances(result);
+  const lost = [...ourBalances(all)].filter(([asset]) => !seen.has(asset));
+  if (result.complete) report.fixedList.complete++;
+  if (lost.length > 0) report.fixedList.accountsLosingBalances++;
+  if (lost.some(([, value]) => Number(value) > 0)) report.fixedList.accountsLosingMoney++;
+}
 
 async function check(accountId: string): Promise<void> {
   const plain = await getAllBalances(accountId, { rpc, directory, catchUp: false });
@@ -153,6 +177,8 @@ async function check(accountId: string): Promise<void> {
   const before = ourBalances(result);
   const after = ourBalances(again);
 
+  await checkFixedList(accountId, result);
+
   report.accounts++;
   report.directoryAgeInLedgers = result.ledger - manifest.ledger;
   if (plain.complete) report.completeWithoutCatchUp++;
@@ -171,15 +197,21 @@ async function check(accountId: string): Promise<void> {
 }
 
 const queue = await sampleAccounts(Number(values.accounts));
+const deadline = Date.now() + Number(values.seconds) * 1_000;
 await Promise.all(
   Array.from({ length: PARALLEL_ACCOUNTS }, async () => {
-    for (let accountId = queue.pop(); accountId; accountId = queue.pop())
+    for (let accountId = queue.pop(); accountId; accountId = queue.pop()) {
+      if (Date.now() > deadline) {
+        report.notChecked++;
+        continue;
+      }
       try {
         await check(accountId);
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         report.unread[reason] = (report.unread[reason] ?? 0) + 1;
       }
+    }
   }),
 );
 console.log(JSON.stringify(report, null, 2));

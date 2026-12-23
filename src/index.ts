@@ -2,6 +2,7 @@ export {
   type Directory,
   type DirectoryAnswer,
   type Manifest,
+  type StaticDirectory,
   type StaticDirectoryOptions,
   staticDirectory,
 } from './directory.ts';

@@ -1,13 +1,7 @@
 import { type AccountBalances, type Balance, getAllBalances } from '../src/index.ts';
 import { decodeAccountId } from '../src/strkey.ts';
 import { byId, h } from './dom.ts';
-import {
-  activeAccount,
-  compareWithHorizon,
-  FIXED_LIST_SIZE,
-  lyingDirectory,
-  popularAssets,
-} from './queries.ts';
+import { activeAccount, compareWithHorizon, FIXED_LIST_SIZE, lyingDirectory } from './queries.ts';
 import { balanceTable, count, sum, tally } from './render.ts';
 import { type NetworkName, SERVERS } from './servers.ts';
 
@@ -176,9 +170,9 @@ async function check(accountId: string, name: NetworkName): Promise<void> {
   try {
     const [account, fixed] = await Promise.all([
       getAllBalances(accountId, { rpc, directory, catchUp: false }),
-      popularAssets(name, SERVERS[name]).then((knownAssets) =>
-        getAllBalances(accountId, { rpc, knownAssets }),
-      ),
+      directory
+        .popularAssets(FIXED_LIST_SIZE)
+        .then((knownAssets) => getAllBalances(accountId, { rpc, knownAssets })),
     ]);
     if (run !== currentRun) return;
     if (!account.exists) {
