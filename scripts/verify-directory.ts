@@ -3,8 +3,8 @@
  *
  *   npm run verify -- --network testnet --directory public/testnet --accounts 60
  *
- * Fails when an account is called complete although Horizon knows another balance, which
- * must never happen. Accounts that cannot be proven are counted, not treated as errors.
+ * Fails when a value differs, or when an account is called complete although Horizon knows
+ * another balance. Accounts that cannot be proven are counted, not treated as errors.
  */
 import { writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
@@ -37,11 +37,13 @@ const directory = source.startsWith('http')
   : staticDirectory(LOCAL_ORIGIN, { fetch: folderFetch(source) });
 const rpc = createRpc(values.rpc ?? servers.rpc, { retries: 6 });
 
-async function horizon<T>(path: string): Promise<T | null> {
+/** Horizon's answer and the ledger it was true for, or `null` when there is no such thing. */
+async function horizon<T>(path: string): Promise<{ body: T; ledger: number } | null> {
   const response = await fetch(servers?.horizon + path, { signal: AbortSignal.timeout(20_000) });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Horizon answered HTTP ${response.status}`);
-  return (await response.json()) as T;
+  const ledger = Number(response.headers.get('latest-ledger'));
+  return { body: (await response.json()) as T, ledger };
 }
 
 /** Half of the sample was active just now, the other half at random moments of the past. */
@@ -51,13 +53,13 @@ async function sampleAccounts(count: number): Promise<string[]> {
   }
   const root = await horizon<{ history_elder_ledger: number; history_latest_ledger: number }>('/');
   if (!root) throw new Error('Horizon did not answer');
-  const { history_elder_ledger: oldest, history_latest_ledger: newest } = root;
+  const { history_elder_ledger: oldest, history_latest_ledger: newest } = root.body;
   const sample = new Set<string>();
   const collect = async (ledger: number, most: number) => {
     const cursor = BigInt(Math.floor(ledger)) << 32n;
     const page = await horizon<Payments>(`/payments?order=desc&limit=100&cursor=${cursor}`);
     let added = 0;
-    for (const { from, to, account } of page?._embedded.records ?? [])
+    for (const { from, to, account } of page?.body._embedded.records ?? [])
       for (const id of [from, to, account])
         if (id?.startsWith('G') && added < most && !sample.has(id) && ++added) sample.add(id);
   };
@@ -76,17 +78,28 @@ interface HorizonBalance {
   balance: string;
 }
 
-const horizonBalances = async (accountId: string): Promise<Map<string, string> | null> => {
+const horizonBalances = async (accountId: string) => {
   const account = await horizon<{ balances: HorizonBalance[] }>(`/accounts/${accountId}`);
-  if (!account) return null;
-  return new Map(
-    account.balances.map((line) => [
+  if (!account) throw new Error('Closed while it was being checked');
+  const balances = new Map(
+    account.body.balances.map((line) => [
       line.liquidity_pool_id ??
         (line.asset_type === 'native' ? 'native' : `${line.asset_code}:${line.asset_issuer}`),
       line.balance,
     ]),
   );
+  return { balances, ledger: account.ledger };
 };
+
+/** Reads again until the answer is at least as new as `ledger`. The servers may lag. */
+async function notBefore<T extends { ledger: number }>(ledger: number, read: () => Promise<T>) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const answer = await read();
+    if (answer.ledger >= ledger) return answer;
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+  }
+  throw new Error('One server stayed behind the other');
+}
 
 const ourBalances = (result: AccountBalances): Map<string, string> =>
   new Map([
@@ -110,7 +123,8 @@ const report = {
   balancesInHorizon: 0,
   balancesFound: 0,
   equalValues: 0,
-  /** Differences that remain after reading both sides again. */
+  /** Values that moved while Horizon was answering, so there is nothing to compare. */
+  changedMeanwhile: 0,
   differentValues: 0,
   falselyComplete: 0,
   unread: {} as Record<string, number>,
@@ -127,18 +141,17 @@ async function check(accountId: string): Promise<void> {
     const again = await getAllBalances(accountId, { rpc, directory });
     if (again.exists) result = again;
   }
-  let theirs = await horizonBalances(accountId);
-  let ours = ourBalances(result);
-  const differs = () => [...(theirs ?? [])].some(([asset, value]) => ours.get(asset) !== value);
-  // Active accounts change between the two answers, so a difference gets two more chances.
-  for (let attempt = 0; attempt < 2 && differs(); attempt++) {
-    const again = await getAllBalances(accountId, { rpc, directory });
-    if (!again.exists) break;
-    result = again;
-    ours = ourBalances(again);
-    theirs = await horizonBalances(accountId);
-  }
-  if (!theirs) throw new Error('Closed while it was being checked');
+  // Horizon is read between two readings of ours, in order of ledgers and not of clocks. A
+  // value that is the same before and after but not in Horizon is a real difference.
+  const horizonAnswer = await notBefore(result.ledger, () => horizonBalances(accountId));
+  const again = await notBefore(horizonAnswer.ledger, async () => {
+    const reading = await getAllBalances(accountId, { rpc, directory });
+    if (!reading.exists) throw new Error('Closed while it was being checked');
+    return reading;
+  });
+  const theirs = horizonAnswer.balances;
+  const before = ourBalances(result);
+  const after = ourBalances(again);
 
   report.accounts++;
   report.directoryAgeInLedgers = result.ledger - manifest.ledger;
@@ -147,9 +160,10 @@ async function check(accountId: string): Promise<void> {
   report.balancesInHorizon += theirs.size;
   let missing = 0;
   for (const [asset, value] of theirs) {
-    const mine = ours.get(asset);
-    if (mine === undefined) missing++;
-    else if (mine === value) report.equalValues++;
+    const values = [before.get(asset), after.get(asset)];
+    if (values.every((mine) => mine === undefined)) missing++;
+    else if (values.includes(value)) report.equalValues++;
+    else if (values[0] !== values[1]) report.changedMeanwhile++;
     else report.differentValues++;
   }
   report.balancesFound += theirs.size - missing;
@@ -170,4 +184,5 @@ await Promise.all(
 );
 console.log(JSON.stringify(report, null, 2));
 if (values.out) await writeFile(values.out, `${JSON.stringify(report, null, 2)}\n`);
-if (report.falselyComplete > 0 || report.accounts === 0) process.exitCode = 1;
+const wrong = report.falselyComplete > 0 || report.differentValues > 0;
+if (wrong || report.accounts === 0) process.exitCode = 1;

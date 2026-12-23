@@ -1,0 +1,17 @@
+{
+  "network": "testnet",
+  "checkedAt": "2026-12-23T15:44:27.837Z",
+  "directoryLedger": 6403263,
+  "directoryAgeInLedgers": 140,
+  "accounts": 44,
+  "closedAccounts": 16,
+  "complete": 43,
+  "completeWithoutCatchUp": 43,
+  "balancesInHorizon": 167,
+  "balancesFound": 165,
+  "equalValues": 165,
+  "changedMeanwhile": 0,
+  "differentValues": 0,
+  "falselyComplete": 0,
+  "unread": {}
+}
