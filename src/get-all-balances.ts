@@ -1,7 +1,7 @@
 import { fromBase64, toBase64 } from './bytes.ts';
 import type { Directory, DirectoryAnswer } from './directory.ts';
 import { type AccountEntry, decodeLedgerEntry, type TrustlineEntry } from './ledger-entry.ts';
-import { findRecentAssets } from './recent-assets.ts';
+import { findRecentActivity, subentriesCreatedIn } from './recent-activity.ts';
 import type { Rpc } from './rpc.ts';
 import { decodeAccountId } from './strkey.ts';
 import { accountLedgerKey, type SubentryId, subentryLedgerKey } from './subentry.ts';
@@ -13,6 +13,9 @@ const MAX_CANDIDATES = 4_000;
 const MAX_READS = 4;
 /** `getEvents` only remembers about seven days. */
 const EVENT_RETENTION = 120_000;
+/** Own transactions read to find new entries. Only accounts that never stop trading need more. */
+const MAX_TRANSACTIONS = 100;
+const TRANSACTIONS_PER_ROUND = 10;
 
 export interface GetAllBalancesOptions {
   rpc: Rpc;
@@ -21,8 +24,8 @@ export interface GetAllBalancesOptions {
   /** Assets that your app already knows, as `CODE:ISSUER`. They fill gaps in the directory. */
   knownAssets?: Iterable<string>;
   /**
-   * When something is missing, search recent payment events for assets that are newer than
-   * the directory. Default: `true`.
+   * When something is missing, look for entries that are newer than the directory in the
+   * recent payments and transactions of the account. Default: `true`.
    */
   catchUp?: boolean;
 }
@@ -241,12 +244,26 @@ export async function getAllBalances(
   let snapshot = await readSnapshot(rpc, publicKey, [...candidates.values()]);
   if (!snapshot.account) return { exists: false, accountId, ledger: snapshot.ledger };
 
-  if (catchUp && answer && snapshot.entries.found < snapshot.entries.expected) {
-    const first = Math.max(answer.ledger + 1, snapshot.ledger - EVENT_RETENTION);
-    const recent = await findRecentAssets(rpc, publicKey, first, snapshot.ledger);
-    if (recent.failure) warnings.push(`Recent payments incomplete: ${reason(recent.failure)}`);
-    if (propose(recent.assets))
-      snapshot = await readSnapshot(rpc, publicKey, [...candidates.values()]);
+  const isShort = () => snapshot.entries.found < snapshot.entries.expected;
+  const retry = async (ids: SubentryId[]) => {
+    if (propose(ids)) snapshot = await readSnapshot(rpc, publicKey, [...candidates.values()]);
+  };
+  if (catchUp && answer && isShort()) {
+    try {
+      const first = Math.max(answer.ledger + 1, snapshot.ledger - EVENT_RETENTION);
+      const recent = await findRecentActivity(rpc, publicKey, first, snapshot.ledger);
+      await retry(recent.assets);
+      const { transactions } = recent;
+      for (let i = 0; isShort() && i < transactions.length; i += TRANSACTIONS_PER_ROUND) {
+        if (i >= MAX_TRANSACTIONS) throw new Error('the account has too many transactions');
+        const round = transactions.slice(i, i + TRANSACTIONS_PER_ROUND);
+        const created = round.map((hash) => subentriesCreatedIn(rpc, hash, accountId));
+        await retry((await Promise.all(created)).flat());
+      }
+      if (recent.failure && isShort()) throw recent.failure;
+    } catch (error) {
+      warnings.push(`Recent activity incomplete: ${reason(error)}`);
+    }
     if (!snapshot.account) return { exists: false, accountId, ledger: snapshot.ledger };
   }
 

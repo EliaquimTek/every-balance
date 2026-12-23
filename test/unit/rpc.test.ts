@@ -40,6 +40,25 @@ describe('createRpc', () => {
     assert.equal(fetch.mock.callCount(), 3);
   });
 
+  it('waits as long as the server asks', async () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const busy = new Response('', { status: 429, headers: { 'retry-after': '10' } });
+      const answers = [busy, json({ result: 'ok' })];
+      const fetch = mock.fn(async () => answers.shift() as Response);
+      const answer = createRpc('https://rpc.test', { fetch })('getHealth', {});
+      const settle = () => new Promise((resolve) => setImmediate(resolve));
+      await settle();
+      mock.timers.tick(9_999);
+      await settle();
+      assert.equal(fetch.mock.callCount(), 1);
+      mock.timers.tick(600);
+      assert.equal(await answer, 'ok');
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
   it('gives up after the number of retries', async () => {
     const fetch = mock.fn(async () => json({}, 429));
     const rpc = createRpc('https://rpc.test', { fetch, retries: 2 });

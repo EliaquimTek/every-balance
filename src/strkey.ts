@@ -1,7 +1,7 @@
-/** Encoding of Stellar account IDs (`G...`), as defined by SEP-23. */
+/** Text form of Stellar keys, as defined by SEP-23. */
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-const ACCOUNT_VERSION_BYTE = 6 << 3;
+const VersionByte = { account: 6 << 3, liquidityPool: 11 << 3 } as const;
 
 function crc16(bytes: Uint8Array): number {
   let crc = 0;
@@ -13,14 +13,14 @@ function crc16(bytes: Uint8Array): number {
   return crc;
 }
 
-/** Returns the 32-byte public key of an account ID. Throws when the ID is not valid. */
-export function decodeAccountId(accountId: string): Uint8Array {
-  if (!/^G[A-Z2-7]{55}$/.test(accountId)) throw new TypeError(`Invalid account ID: ${accountId}`);
+/** Returns the 32 bytes of a key, or `null` when the text is not a valid key of that kind. */
+function decode(text: string, versionByte: number): Uint8Array | null {
+  if (!/^[A-Z2-7]{56}$/.test(text)) return null;
   const raw = new Uint8Array(35);
   let buffer = 0;
   let bits = 0;
   let length = 0;
-  for (const char of accountId) {
+  for (const char of text) {
     buffer = ((buffer << 5) | ALPHABET.indexOf(char)) & 0xfff;
     bits += 5;
     if (bits >= 8) {
@@ -30,16 +30,26 @@ export function decodeAccountId(accountId: string): Uint8Array {
   }
   const checksum = crc16(raw.subarray(0, 33));
   const valid =
-    raw[0] === ACCOUNT_VERSION_BYTE && raw[33] === (checksum & 0xff) && raw[34] === checksum >> 8;
-  if (!valid) throw new TypeError(`Invalid account ID: ${accountId}`);
-  return raw.slice(1, 33);
+    raw[0] === versionByte && raw[33] === (checksum & 0xff) && raw[34] === checksum >> 8;
+  return valid ? raw.slice(1, 33) : null;
 }
+
+/** Returns the 32-byte public key of an account ID (`G...`). Throws when it is not valid. */
+export function decodeAccountId(accountId: string): Uint8Array {
+  const publicKey = decode(accountId, VersionByte.account);
+  if (!publicKey) throw new TypeError(`Invalid account ID: ${accountId}`);
+  return publicKey;
+}
+
+/** Returns the 32 bytes of a liquidity pool ID (`L...`), or `null` when it is not valid. */
+export const decodePoolId = (poolId: string): Uint8Array | null =>
+  decode(poolId, VersionByte.liquidityPool);
 
 /** Returns the account ID of a 32-byte public key. */
 export function encodeAccountId(publicKey: Uint8Array): string {
   if (publicKey.length !== 32) throw new TypeError('A public key has 32 bytes');
   const raw = new Uint8Array(35);
-  raw[0] = ACCOUNT_VERSION_BYTE;
+  raw[0] = VersionByte.account;
   raw.set(publicKey, 1);
   const checksum = crc16(raw.subarray(0, 33));
   raw[33] = checksum & 0xff;

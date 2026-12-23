@@ -97,9 +97,38 @@ function trustlineData(accountId: string, line: Line): xdr.LedgerEntryData {
   );
 }
 
+/** A transaction paid by an account, with the entries that it created. */
+interface Transaction {
+  ledger: number;
+  from: string;
+  created: object[];
+}
+
+/** New entries in the JSON form of RPC, as recorded from a real `getTransaction` answer. */
+export const created = {
+  asset: (accountId: string, name: string) => {
+    const [asset_code = '', issuer] = name.split(':');
+    const kind = asset_code.length > 4 ? 'credit_alphanum12' : 'credit_alphanum4';
+    return { trustline: { account_id: accountId, asset: { [kind]: { asset_code, issuer } } } };
+  },
+  pool: (accountId: string, hex: string) => {
+    const pool_share = StrKey.encodeLiquidityPool(Buffer.from(hex, 'hex'));
+    return { trustline: { account_id: accountId, asset: { pool_share } } };
+  },
+  offer: (accountId: string, id: number) => ({
+    offer: { seller_id: accountId, offer_id: String(id) },
+  }),
+  data: (accountId: string, name: string) => ({
+    data: { account_id: accountId, data_name: name },
+  }),
+};
+
+const hashOf = (index: number) => index.toString(16).padStart(64, '0');
+
 export class FakeLedger {
   ledger = 1_000;
   payments: Payment[] = [];
+  transactions: Transaction[] = [];
   requests: { method: string; params: { keys?: string[]; [name: string]: unknown } }[] = [];
   /** Searches over more ledgers than this fail, like on a busy public server. */
   searchLimit = Number.POSITIVE_INFINITY;
@@ -147,6 +176,7 @@ export class FakeLedger {
     this.requests.push({ method, params: params as never });
     if (method === 'getLedgerEntries') return this.#ledgerEntries(params as never) as Result;
     if (method === 'getEvents') return this.#events(params as never) as Result;
+    if (method === 'getTransaction') return this.#transaction(params as never) as Result;
     throw new RpcError(-32601, `method not found: ${method}`);
   };
 
@@ -188,12 +218,37 @@ export class FakeLedger {
             wanted.every((topic, i) => topic === '*' || topic === topics[i]),
         ),
       );
-    const events = this.payments
+    const events = [
+      ...this.payments.map((payment) => ({
+        ledger: payment.ledger,
+        txHash: 'f'.repeat(64),
+        topics: topicsOf(payment),
+      })),
+      ...this.transactions.map(({ ledger, from }, index) => ({
+        ledger,
+        txHash: hashOf(index),
+        topics: [nativeToScVal('fee', { type: 'symbol' }), new Address(from).toScVal()],
+      })),
+    ]
       .filter(({ ledger }) => ledger >= startLedger && ledger < endLedger)
-      .map((payment) => ({ topic: topicsOf(payment).map((topic) => topic.toXDR('base64')) }))
+      .sort((a, b) => a.ledger - b.ledger)
+      .map(({ ledger, txHash, topics }, index) => ({
+        id: `${String(ledger).padStart(19, '0')}-${String(index).padStart(10, '0')}`,
+        txHash,
+        topic: topics.map((topic) => topic.toXDR('base64')),
+      }))
       .filter((event) => matches(event.topic));
     const from = Number(pagination.cursor ?? 0);
     const page = events.slice(from, from + pagination.limit);
     return { events: page, cursor: String(from + page.length), latestLedger: this.ledger };
+  }
+
+  #transaction({ hash }: { hash: string }) {
+    const transaction = this.transactions.find((_, index) => hashOf(index) === hash);
+    if (!transaction) return { status: 'NOT_FOUND' };
+    const changes = transaction.created.map((data) => ({
+      created: { last_modified_ledger_seq: transaction.ledger, data, ext: 'v0' },
+    }));
+    return { status: 'SUCCESS', resultMetaJson: { v4: { operations: [{ changes }] } } };
   }
 }

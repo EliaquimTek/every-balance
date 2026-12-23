@@ -4,7 +4,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { xdr } from '@stellar/stellar-sdk';
 import type { Directory } from '../../src/directory.ts';
 import { type AccountBalances, formatUnits, getAllBalances } from '../../src/index.ts';
-import { FakeLedger, randomAccountId } from '../helpers/fake-ledger.ts';
+import { created, FakeLedger, randomAccountId } from '../helpers/fake-ledger.ts';
 
 const alice = randomAccountId();
 const usdc = `USDC:${randomAccountId()}`;
@@ -262,7 +262,7 @@ describe('accounts larger than one RPC request', () => {
   });
 });
 
-describe('assets newer than the directory', () => {
+describe('entries newer than the directory', () => {
   beforeEach(() => {
     ledger.ledger = 20_000;
     ledger.set(alice, { lines: [{ asset: usdc }, { asset: peso }] });
@@ -279,7 +279,7 @@ describe('assets newer than the directory', () => {
       assert.deepEqual(names(result), [peso, usdc].sort());
     });
 
-  it('stay missing when no payment names them', async () => {
+  it('stay missing when nothing names them', async () => {
     ledger.payments = [{ ledger: 15_000, to: randomAccountId(), asset: peso }];
     const result = await balancesOf(says([usdc], 1_000));
     assert.equal(result.complete, false);
@@ -304,7 +304,58 @@ describe('assets newer than the directory', () => {
     ledger.searchLimit = 1;
     const result = await balancesOf(says([usdc], 1_000));
     assert.equal(result.complete, false);
-    assert.match(result.warnings.join(), /Recent payments incomplete/);
+    assert.match(result.warnings.join(), /Recent activity incomplete/);
+  });
+
+  it('are found in the transactions of the account, whatever their kind', async () => {
+    const holding = { lines: [{ asset: usdc }, { asset: peso }, { asset: pool }] };
+    ledger.set(alice, { ...holding, offers: [77], data: ['note'] });
+    ledger.transactions = [
+      { ledger: 5_000, from: alice, created: [created.asset(alice, peso)] },
+      { ledger: 6_000, from: alice, created: [created.pool(alice, pool)] },
+      {
+        ledger: 7_000,
+        from: alice,
+        created: [created.offer(alice, 77), created.data(alice, 'note')],
+      },
+      { ledger: 8_000, from: alice, created: [created.offer(randomAccountId(), 78)] },
+    ];
+    const result = await balancesOf(says([usdc], 1_000));
+    assert.equal(result.complete, true);
+    assert.deepEqual(result.entries, {
+      expected: 6,
+      found: 6,
+      signers: 0,
+      trustlines: 2,
+      poolShares: 1,
+      offers: 1,
+      data: 1,
+    });
+  });
+
+  it('are searched newest first, and only until nothing is missing', async () => {
+    ledger.transactions = Array.from({ length: 80 }, (_, i) => ({
+      ledger: 5_000 + i,
+      from: alice,
+      created: i === 75 ? [created.asset(alice, peso)] : [],
+    }));
+    const result = await balancesOf(says([usdc], 1_000));
+    assert.equal(result.complete, true);
+    const read = ledger.requests.filter(({ method }) => method === 'getTransaction');
+    assert.equal(read.length, 10);
+  });
+
+  it('are not searched forever in an account that never stops', async () => {
+    ledger.transactions = Array.from({ length: 500 }, (_, i) => ({
+      ledger: 5_000 + i,
+      from: alice,
+      created: [],
+    }));
+    const result = await balancesOf(says([usdc], 1_000));
+    assert.equal(result.complete, false);
+    assert.match(result.warnings.join(), /too many transactions/);
+    const read = ledger.requests.filter(({ method }) => method === 'getTransaction');
+    assert.equal(read.length, 100);
   });
 
   it('are not searched when nothing is missing, or when the caller says no', async () => {
