@@ -50,7 +50,15 @@ describe('getAllBalances', () => {
 
     assert.equal(result.complete, true);
     assert.equal(result.missing, 0);
-    assert.deepEqual(result.entries, { expected: 4, found: 4 }); // the pool counts twice
+    assert.deepEqual(result.entries, {
+      expected: 4,
+      found: 4, // the pool counts twice
+      signers: 0,
+      trustlines: 2,
+      poolShares: 1,
+      offers: 0,
+      data: 0,
+    });
     assert.equal(result.ledger, 1_000);
     assert.equal(result.directoryLedger, 900);
     assert.deepEqual(result.warnings, []);
@@ -100,7 +108,15 @@ describe('getAllBalances', () => {
       says([usdc, 'offer#7', 'offer#8', 'data#config.memo_required']),
     );
     assert.equal(result.complete, true);
-    assert.deepEqual(result.entries, { expected: 8, found: 8 });
+    assert.deepEqual(result.entries, {
+      expected: 8,
+      found: 8,
+      signers: 4,
+      trustlines: 1,
+      poolShares: 0,
+      offers: 2,
+      data: 1,
+    });
     assert.equal(result.native.sellingLiabilities, 6n); // read after the last signer
   });
 

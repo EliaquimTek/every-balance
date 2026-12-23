@@ -9,6 +9,7 @@ export {
   type AccountBalances,
   type AssetBalance,
   type Balance,
+  type EntryCount,
   formatUnits,
   type GetAllBalancesOptions,
   getAllBalances,

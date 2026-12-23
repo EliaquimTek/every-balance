@@ -55,6 +55,20 @@ export interface PoolSharesBalance extends Amounts {
 
 export type Balance = AssetBalance | PoolSharesBalance;
 
+/** Both sides of the proof: what the ledger counts and what was found. */
+export interface EntryCount {
+  /** The account's own counter (`numSubEntries`). */
+  expected: number;
+  /** `signers + trustlines + 2 * poolShares + offers + data` */
+  found: number;
+  signers: number;
+  /** Trustlines to issued assets. */
+  trustlines: number;
+  poolShares: number;
+  offers: number;
+  data: number;
+}
+
 export interface AccountBalances {
   exists: true;
   accountId: string;
@@ -65,7 +79,7 @@ export interface AccountBalances {
   complete: boolean;
   /** How many entries are still unnamed. A liquidity pool trustline counts as two. */
   missing: number;
-  entries: { expected: number; found: number };
+  entries: EntryCount;
   /** Ledger that these values are true for. */
   ledger: number;
   native: Amounts;
@@ -97,8 +111,7 @@ interface Snapshot {
   ledger: number;
   account: AccountEntry | null;
   trustlines: TrustlineEntry[];
-  /** Signers, trustlines, offers and data entries, counted like the ledger counts them. */
-  found: number;
+  entries: EntryCount;
   /** Whether everything was true at the same ledger. */
   consistent: boolean;
 }
@@ -127,31 +140,37 @@ async function readOnce(
   const requested = new Set(batches.flat());
   const seen = new Set<string>();
   const accountVersions = new Set<number | null>();
-  const snapshot: Snapshot = { ledger, account: null, trustlines: [], found: 0, consistent: true };
+  const entries = { signers: 0, trustlines: 0, poolShares: 0, offers: 0, data: 0 };
+  const trustlines: TrustlineEntry[] = [];
+  let account: AccountEntry | null = null;
+  let consistent = true;
 
   for (const answer of answers) {
-    const entries = answer.entries ?? [];
+    const found = answer.entries ?? [];
     accountVersions.add(
-      entries.find((entry) => entry.key === accountKey)?.lastModifiedLedgerSeq ?? null,
+      found.find((entry) => entry.key === accountKey)?.lastModifiedLedgerSeq ?? null,
     );
-    for (const { key, xdr, lastModifiedLedgerSeq } of entries) {
+    for (const { key, xdr, lastModifiedLedgerSeq } of found) {
       if (!requested.has(key) || seen.has(key)) continue;
       seen.add(key);
-      if (lastModifiedLedgerSeq > ledger) snapshot.consistent = false;
+      if (lastModifiedLedgerSeq > ledger) consistent = false;
       const entry = decodeLedgerEntry(fromBase64(xdr));
       if (entry.type === 'account') {
-        snapshot.account = entry;
-        snapshot.found += entry.signerCount;
+        account = entry;
+        entries.signers = entry.signerCount;
       } else if (entry.type === 'trustline') {
-        snapshot.trustlines.push(entry);
-        snapshot.found += entry.asset.startsWith('pool#') ? 2 : 1;
+        trustlines.push(entry);
+        entries[entry.asset.startsWith('pool#') ? 'poolShares' : 'trustlines']++;
       } else {
-        snapshot.found += 1;
+        entries[entry.type === 'offer' ? 'offers' : 'data']++;
       }
     }
   }
-  if (accountVersions.size > 1) snapshot.consistent = false;
-  return snapshot;
+  if (accountVersions.size > 1) consistent = false;
+  const { signers, poolShares, offers, data } = entries;
+  const found = signers + entries.trustlines + 2 * poolShares + offers + data;
+  const expected = account?.subentryCount ?? 0;
+  return { ledger, account, trustlines, entries: { expected, found, ...entries }, consistent };
 }
 
 async function readSnapshot(
@@ -222,7 +241,7 @@ export async function getAllBalances(
   let snapshot = await readSnapshot(rpc, publicKey, [...candidates.values()]);
   if (!snapshot.account) return { exists: false, accountId, ledger: snapshot.ledger };
 
-  if (catchUp && answer && snapshot.found < snapshot.account.subentryCount) {
+  if (catchUp && answer && snapshot.entries.found < snapshot.entries.expected) {
     const first = Math.max(answer.ledger + 1, snapshot.ledger - EVENT_RETENTION);
     const recent = await findRecentAssets(rpc, publicKey, first, snapshot.ledger);
     if (recent.failure) warnings.push(`Recent payments incomplete: ${reason(recent.failure)}`);
@@ -231,15 +250,14 @@ export async function getAllBalances(
     if (!snapshot.account) return { exists: false, accountId, ledger: snapshot.ledger };
   }
 
-  const { account, trustlines, found, consistent, ledger } = snapshot;
-  const expected = account.subentryCount;
+  const { account, trustlines, entries, consistent, ledger } = snapshot;
   if (!consistent) warnings.push('The account kept changing while it was being read');
   return {
     exists: true,
     accountId,
-    complete: consistent && found === expected,
-    missing: Math.max(0, expected - found),
-    entries: { expected, found },
+    complete: consistent && entries.found === entries.expected,
+    missing: Math.max(0, entries.expected - entries.found),
+    entries,
     ledger,
     native: {
       amount: formatUnits(account.balance),
