@@ -13,8 +13,11 @@ const MAX_CANDIDATES = 4_000;
 const MAX_READS = 4;
 /** `getEvents` only remembers about seven days. */
 const EVENT_RETENTION = 120_000;
-/** Own transactions read to find new entries. Only accounts that never stop trading need more. */
-const MAX_TRANSACTIONS = 100;
+/**
+ * Own transactions read to find new entries. It fits in the burst that public servers allow.
+ * Only accounts that never stop trading need more.
+ */
+const MAX_TRANSACTIONS = 40;
 const TRANSACTIONS_PER_ROUND = 10;
 
 export interface GetAllBalancesOptions {

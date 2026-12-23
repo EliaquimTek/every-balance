@@ -355,7 +355,7 @@ describe('entries newer than the directory', () => {
     assert.equal(result.complete, false);
     assert.match(result.warnings.join(), /too many transactions/);
     const read = ledger.requests.filter(({ method }) => method === 'getTransaction');
-    assert.equal(read.length, 100);
+    assert.equal(read.length, 40);
   });
 
   it('are not searched when nothing is missing, or when the caller says no', async () => {
