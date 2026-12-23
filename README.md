@@ -21,6 +21,9 @@ Stellar RPC, only returns entries that you ask for by name:
 
 So a wallet with a fixed list can stop showing money, **and nothing reports an error**.
 
+It is for teams that build Stellar wallets, portfolio trackers and account exporters, and need to leave
+Horizon without losing anybody's assets.
+
 ## The solution
 
 1. **Suggest.** A directory of static files says which assets each account may hold. It is built from
@@ -134,16 +137,24 @@ This project has no smart contract. It only reads the ledger.
 | Balance APIs of indexing providers                           | Nothing to run, but you have to trust and usually pay the provider                                 |
 | [stellar-port](https://github.com/YigitEfe-DEV/stellar-port) | Horizon-compatible layer over RPC that also uses the counter. Its index starts when you install it |
 
-## Develop
+## How to run
 
-Needs Node.js 22.18 or newer. TypeScript runs without a build step.
+Nothing to install: open the [live page](https://eliaquimtek.github.io/every-balance/) and paste an account.
+
+To run it yourself you need Node.js 22.18 or newer. There are no environment variables.
 
 ```sh
 git clone https://github.com/EliaquimTek/every-balance.git
 cd every-balance
 npm install
+npm run demo                                # the problem and the solution, live on Testnet
 npm run check                               # lint, types and tests
-npm run directory -- --network testnet      # build the Testnet directory (1.3 GB download)
+```
+
+The demo creates two throwaway Testnet accounts. To build a directory and the page on your computer:
+
+```sh
+npm run directory -- --network testnet      # 1.3 GB download
 npm run verify -- --network testnet         # compare it with Horizon
 npm run serve                               # open the page at http://localhost:4173
 ```
